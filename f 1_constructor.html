@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>F1 Constructor Manager (Prototype)</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #181c24;
+      --panel-2: #202632;
+      --text: #eef2f7;
+      --muted: #9aa5b4;
+      --accent: #e10600;
+      --ok: #2ecc71;
+      --warn: #f1c40f;
+      --bad: #e74c3c;
+      --border: #2c3444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .app { max-width: 980px; margin: 0 auto; display: grid; gap: 14px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; background: var(--panel); padding: 14px 18px; border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    h1 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
+    .badge { background: var(--accent); color: #fff; font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; font-weight: 700; }
+    .stats { display: flex; gap: 16px; font-size: 0.92rem; color: var(--muted); }
+    .stats strong { color: var(--text); }
+    .grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 14px; }
+    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 1rem; color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+    tr.player { background: rgba(225, 6, 0, 0.12); }
+    .tire {
+      display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.75rem; font-weight: 700;
+      color: #111;
+    }
+    .t-SOFT { background: #ff5c5c; }
+    .t-MEDIUM { background: #ffd166; }
+    .t-HARD { background: #e5e9f0; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 7px; cursor: pointer; font-size: 0.86rem; font-weight: 600;
+    }
+    button:hover:not(:disabled) { border-color: #6b7b99; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.active { outline: 2px solid #fff; }
+    .dev-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 0.88rem;
+    }
+    .dev-row:last-child { border-bottom: none; }
+    .log {
+      height: 220px; overflow-y: auto; background: #0c0e13; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px; font-size: 0.82rem; line-height: 1.5;
+    }
+    .log div { margin-bottom: 4px; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    .dnf { color: var(--bad); font-weight: 700; }
+    select {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 10px; border-radius: 7px; font-size: 0.86rem;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1><span class="badge">F1</span> コンストラクター・マネージャー</h1>
+    <div class="stats">
+      <div>戦績: <strong id="roundInfo">1 / 3</strong></div>
+      <div>資金: <strong id="budgetInfo">$20M</strong></div>
+      <div>コンストラクターP: <strong id="ptsInfo">0</strong></div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h2 id="raceTitle">第1戦: モンツァ風高速サーキット（12周）</h2>
+        <div class="muted" id="phaseBadge">フェーズ: レース前開発・戦略</div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Pos</th>
+            <th>チーム</th>
+            <th>Gap</th>
+            <th>タイヤ</th>
+            <th>残量</th>
+            <th>Pit</th>
+            <th>Pts</th>
+          </tr>
+        </thead>
+        <tbody id="standingsBody"></tbody>
+      </table>
+
+      <div id="preRaceControls" class="controls">
+        <label class="muted">スタートタイヤ:
+          <select id="startTire">
+            <option value="SOFT">SOFT（速い・摩耗大）</option>
+            <option value="MEDIUM" selected>MEDIUM（バランス）</option>
+            <option value="HARD">HARD（遅い・長持ち）</option>
+          </select>
+        </label>
+        <button class="primary" id="startRaceBtn">レーススタート</button>
+      </div>
+
+      <div id="inRaceControls" style="display:none;">
+        <div class="controls">
+          <span class="muted" style="align-self:center;">ペース:</span>
+          <button data-pace="PUSH" class="paceBtn">攻める</button>
+          <button data-pace="BALANCED" class="paceBtn active">標準</button>
+          <button data-pace="CONSERVE" class="paceBtn">温存</button>
+        </div>
+        <div class="controls">
+          <label class="muted">ピット予約:
+            <select id="pitSelect">
+              <option value="NONE">なし</option>
+              <option value="SOFT">SOFTへ交換</option>
+              <option value="MEDIUM">MEDIUMへ交換</option>
+              <option value="HARD">HARDへ交換</option>
+            </select>
+          </label>
+          <button class="primary" id="nextLapBtn">次の周へ進める</button>
+        </div>
+      </div>
+
+      <div id="postRaceControls" class="controls" style="display:none;">
+        <button class="primary" id="nextRoundBtn">次のレースへ</button>
+      </div>
+    </section>
+
+    <div style="display:grid; gap:14px;">
+      <section class="card">
+        <h2>マシン開発（自チーム）</h2>
+        <div class="dev-row">
+          <div>PU: <strong id="puVal">70</strong> <span class="muted">(直線)</span></div>
+          <button onclick="upgrade('pu')">強化 ($8M)</button>
+        </div>
+        <div class="dev-row">
+          <div>空力: <strong id="aeroVal">70</strong> <span class="muted">(コーナー)</span></div>
+          <button onclick="upgrade('aero')">強化 ($8M)</button>
+        </div>
+        <div class="dev-row">
+          <div>信頼性: <strong id="relVal">70</strong> <span class="muted">(故障耐性)</span></div>
+          <button onclick="upgrade('rel')">強化 ($6M)</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>レース実況ログ</h2>
+        <div class="log" id="logBox"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const TIRE_SPEC = {
+  SOFT:   { delta: -1.35, wear: 16, label: "S" },
+  MEDIUM: { delta: -0.65, wear: 9,  label: "M" },
+  HARD:   { delta:  0.00, wear: 5,  label: "H" }
+};
+const PACE_SPEC = {
+  PUSH:     { delta: -0.55, wearMult: 1.45, dnfBonus: 0.035 },
+  BALANCED: { delta:  0.00, wearMult: 1.00, dnfBonus: 0.008 },
+  CONSERVE: { delta:  0.45, wearMult: 0.70, dnfBonus: 0.000 }
+};
+const TRACKS = [
+  { name: "第1戦: モンツァ風高速サーキット", laps: 12, base: 82.0, puWeight: 0.65, aeroWeight: 0.35 },
+  { name: "第2戦: 鈴鹿風テクニカル",       laps: 12, base: 88.0, puWeight: 0.40, aeroWeight: 0.60 },
+  { name: "第3戦: スパ風ミックス",           laps: 12, base: 92.0, puWeight: 0.52, aeroWeight: 0.48 }
+];
+const PAYOUT = [18, 13, 9, 6];
+const POINTS = [25, 18, 15, 12];
+
+let state = {
+  round: 0,
+  lap: 0,
+  phase: "PRE", // PRE | RACE | POST | END
+  budget: 20,
+  pace: "BALANCED",
+  pitQueued: "NONE",
+  teams: [
+    { id: "YOU", name: "Apex GP (自)", isPlayer: true,  pu: 70, aero: 70, rel: 70, pts: 0, totalTime: 0, tire: "MEDIUM", wear: 100, pits: 0, dnf: false },
+    { id: "R1",  name: "Scuderia Rossa", isPlayer: false, pu: 76, aero: 74, rel: 72, pts: 0, totalTime: 0, tire: "MEDIUM", wear: 100, pits: 0, dnf: false },
+    { id: "R2",  name: "Silver Arrow",     isPlayer: false, pu: 73, aero: 77, rel: 75, pts: 0, totalTime: 0, tire: "MEDIUM", wear: 100, pits: 0, dnf: false },
+    { id: "R3",  name: "Papaya Racing",    isPlayer: false, pu: 74, aero: 72, rel: 70, pts: 0, totalTime: 0, tire: "MEDIUM", wear: 100, pits: 0, dnf: false }
+  ]
+};
+
+function log(msg) {
+  const box = document.getElementById("logBox");
+  const div = document.createElement("div");
+  div.textContent = msg;
+  box.prepend(div);
+}
+
+function upgrade(stat) {
+  if (state.phase !== "PRE") return;
+  const cost = stat === "rel" ? 6 : 8;
+  const player = state.teams[0];
+  if (state.budget < cost) return log("資金が足りません。");
+  state.budget -= cost;
+  player[stat] += 5;
+  log(`${player.name}: ${stat.toUpperCase()}を+5強化（残資金 $${state.budget}M）`);
+  render();
+}
+
+function startRace() {
+  const track = TRACKS[state.round];
+  const startTire = document.getElementById("startTire").value;
+  state.lap = 0;
+  state.phase = "RACE";
+  state.pace = "BALANCED";
+  state.pitQueued = "NONE";
+
+  state.teams.forEach((t, i) => {
+    t.totalTime = i * 0.25; // グリッド差の簡易表現
+    t.tire = t.isPlayer ? startTire : (i === 1 ? "SOFT" : "MEDIUM");
+    t.wear = 100;
+    t.pits = 0;
+    t.dnf = false;
+    if (!t.isPlayer) {
+      t.pu += Math.floor(Math.random() * 4);
+      t.aero += Math.floor(Math.random() * 4);
+    }
+  });
+  log(`=== ${track.name} スタート！ ===`);
+  render();
+}
+
+function nextLap() {
+  const track = TRACKS[state.round];
+  state.lap += 1;
+
+  state.teams.forEach(t => {
+    if (t.dnf) return;
+
+    // プレイヤーのペース・ピット予約適用
+    let paceKey = "BALANCED";
+    if (t.isPlayer) {
+      paceKey = state.pace;
+      if (state.pitQueued !== "NONE") {
+        t.tire = state.pitQueued;
+        t.wear = 100;
+        t.pits += 1;
+        t.totalTime += 21.5; // ピットロス
+        log(`L${state.lap}: ${t.name} がピットイン（${t.tire}へ交換）`);
+        state.pitQueued = "NONE";
+        document.getElementById("pitSelect").value = "NONE";
+      }
+    } else {
+      // AIの簡易ピット戦略
+      if (t.wear < 32 && t.pits < 2) {
+        t.tire = state.lap > 8 ? "SOFT" : "HARD";
+        t.wear = 100;
+        t.pits += 1;
+        t.totalTime += 21.5;
+        log(`L${state.lap}: ${t.name} がピットイン（${t.tire}）`);
+      }
+      paceKey = t.wear < 25 ? "CONSERVE" : "BALANCED";
+    }
+
+    const pace = PACE_SPEC[paceKey];
+    const tire = TIRE_SPEC[t.tire];
+
+    // DNF判定
+    const baseRisk = Math.max(0.002, (100 - t.rel) * 0.0005);
+    if (Math.random() < baseRisk + pace.dnfBonus) {
+      t.dnf = true;
+      log(`L${state.lap}: 【DNF】${t.name} がマシントラブルでリタイア！`);
+      return;
+    }
+
+    const perf = t.pu * track.puWeight + t.aero * track.aeroWeight;
+    const wearPenalty = t.wear < 30 ? (30 - t.wear) * 0.09 : 0;
+    const noise = (Math.random() - 0.5) * 0.9;
+    const lapTime = Math.max(60, track.base - (perf - 72) * 0.14 + tire.delta + pace.delta + wearPenalty + noise);
+    t.totalTime += lapTime;
+
+    t.wear = Math.max(0, t.wear - tire.wear * pace.wearMult);
+    if (t.isPlayer && t.wear < 30 && t.wear > 0) {
+      log(`L${state.lap}: タイヤ摩耗警告（残量 ${Math.round(t.wear)}%）。ピットを検討してください。`);
+    }
+  });
+
+  if (state.lap >= track.laps) {
+    finishRace();
+  }
+  render();
+}
+
+function finishRace() {
+  state.phase = "POST";
+  const ranked = getRankedTeams();
+  ranked.forEach((t, idx) => {
+    const p = t.dnf ? 0 : (POINTS[idx] || 0);
+    t.pts += p;
+    if (t.isPlayer) {
+      const reward = PAYOUT[idx] || 4;
+      state.budget += reward;
+      log(`チェッカー！${idx + 1}位（+${p}pt / 賞金 $${reward}M獲得）`);
+    }
+  });
+}
+
+function nextRound() {
+  if (state.round + 1 >= TRACKS.length) {
+    state.phase = "END";
+    const champion = getRankedTeams()[0];
+    log(`全戦終了！コンストラクターズ王者は ${champion.name}（${champion.pts}pt）`);
+  } else {
+    state.round += 1;
+    state.lap = 0;
+    state.phase = "PRE";
+  }
+  render();
+}
+
+function getRankedTeams() {
+  return [...state.teams].sort((a, b) => {
+    if (a.dnf !== b.dnf) return a.dnf ? 1 : -1;
+    return a.totalTime - b.totalTime;
+  });
+}
+
+function render() {
+  const track = TRACKS[state.round];
+  const player = state.teams[0];
+  document.getElementById("roundInfo").textContent = `${state.round + 1} / ${TRACKS.length}`;
+  document.getElementById("budgetInfo").textContent = `$${state.budget}M`;
+  document.getElementById("ptsInfo").textContent = player.pts;
+  document.getElementById("raceTitle").textContent = `${track.name}（${state.lap}/${track.laps}周）`;
+
+  document.getElementById("puVal").textContent = player.pu;
+  document.getElementById("aeroVal").textContent = player.aero;
+  document.getElementById("relVal").textContent = player.rel;
+
+  const phaseText = { PRE: "レース前開発・戦略", RACE: "レース進行中", POST: "リザルト", END: "シーズン終了" };
+  document.getElementById("phaseBadge").textContent = `フェーズ: ${phaseText[state.phase]}`;
+
+  document.getElementById("preRaceControls").style.display = state.phase === "PRE" ? "flex" : "none";
+  document.getElementById("inRaceControls").style.display  = state.phase === "RACE" ? "block" : "none";
+  document.getElementById("postRaceControls").style.display = state.phase === "POST" ? "flex" : "none";
+
+  const ranked = getRankedTeams();
+  const leaderTime = ranked[0]?.totalTime ?? 0;
+  const tbody = document.getElementById("standingsBody");
+  tbody.innerHTML = ranked.map((t, i) => {
+    const gap = t.dnf ? `<span class="dnf">DNF</span>` : (i === 0 ? "LEADER" : `+${(t.totalTime - leaderTime).toFixed(1)}s`);
+    return `
+      <tr class="${t.isPlayer ? "player" : ""}">
+        <td>${i + 1}</td>
+        <td>${t.name}</td>
+        <td>${gap}</td>
+        <td><span class="tire t-${t.tire}">${TIRE_SPEC[t.tire].label}</span></td>
+        <td>${Math.round(t.wear)}%</td>
+        <td>${t.pits}</td>
+        <td>${t.pts}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+document.getElementById("startRaceBtn").addEventListener("click", startRace);
+document.getElementById("nextLapBtn").addEventListener("click", nextLap);
+document.getElementById("nextRoundBtn").addEventListener("click", nextRound);
+document.getElementById("pitSelect").addEventListener("change", e => state.pitQueued = e.target.value);
+document.querySelectorAll(".paceBtn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.pace = btn.dataset.pace;
+    document.querySelectorAll(".paceBtn").forEach(b => b.classList.toggle("active", b === btn));
+  });
+});
+
+render();
+log("開発画面です。PU・空力・信頼性を強化してレースをスタートしてください。");
+</script>
+</body>
+</html>
